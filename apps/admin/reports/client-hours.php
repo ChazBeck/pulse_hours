@@ -142,8 +142,28 @@ $internalColors = [
     'rgba(4, 53, 70, 0.8)'       // #043546 - deep blue
 ];
 
+// One colour per item, shared by BOTH charts so they can be read side by side.
+// Assigned in the totals order (external by hours, then internal by hours);
+// clients with a saved client_color always keep it.
+$itemColors = [];
 $internalColorIndex = 0;
 $externalColorIndex = 0;
+$assignItemColor = function ($displayName, $isInternal, $clientColor) use (&$itemColors, &$internalColorIndex, &$externalColorIndex, $internalColors, $defaultColors) {
+    $key = ($isInternal ? 'i:' : 'e:') . $displayName;
+    if (!isset($itemColors[$key])) {
+        if ($isInternal) {
+            $itemColors[$key] = $internalColors[$internalColorIndex++ % count($internalColors)];
+        } elseif (!empty($clientColor)) {
+            $itemColors[$key] = $clientColor;
+        } else {
+            $itemColors[$key] = $defaultColors[$externalColorIndex++ % count($defaultColors)];
+        }
+    }
+    return $itemColors[$key];
+};
+foreach ($clientTotals as $item) {
+    $assignItemColor($item['display_name'], !empty($item['is_internal']), $item['client_color'] ?? null);
+}
 
 // Build datasets for each display item
 foreach ($orderedDisplayItems as $index => $displayName) {
@@ -165,15 +185,7 @@ foreach ($orderedDisplayItems as $index => $displayName) {
         }
     }
     
-    // Assign color based on internal/external
-    if ($isInternal) {
-        $color = $internalColors[$internalColorIndex % count($internalColors)];
-        $internalColorIndex++;
-    } else {
-        // Use client color if available, otherwise use default colors
-        $color = !empty($clientColor) ? $clientColor : $defaultColors[$externalColorIndex % count($defaultColors)];
-        $externalColorIndex++;
-    }
+    $color = $assignItemColor($displayName, !empty($isInternal), $clientColor);
     
     $displayDatasets[] = [
         'label' => $displayName,
@@ -187,25 +199,12 @@ $clientNames = [];
 $clientHours = [];
 $clientColors = [];
 
-$internalColorIndex = 0;
-
 // Process all totals - they already come grouped correctly from repository
-foreach ($clientTotals as $index => $item) {
+foreach ($clientTotals as $item) {
     // Use display_name which is either client_name (external) or task_name (internal)
     $clientNames[] = $item['display_name'];
     $clientHours[] = (float)$item['total_hours'];
-    
-    // Assign color based on internal/external
-    if ($item['is_internal']) {
-        $color = $internalColors[$internalColorIndex % count($internalColors)];
-        $internalColorIndex++;
-    } else {
-        $color = !empty($item['client_color']) 
-            ? $item['client_color'] 
-            : $defaultColors[$index % count($defaultColors)];
-    }
-    
-    $clientColors[] = $color;
+    $clientColors[] = $assignItemColor($item['display_name'], !empty($item['is_internal']), $item['client_color'] ?? null);
 }
 
 // Calculate totals (external vs internal)
